@@ -1,0 +1,41 @@
+# Git & metadata
+.git
+.gitignore
+.github
+README.md
+docs/
+
+# Secrets & environment files (NEVER bake into image)
+.env
+.env.*
+*.pem
+*.key
+
+# Python caches, virtualenvs & dev artifacts
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+coverage.xml
+dist/
+build/
+
+# Tests, spike scripts & reports
+tests/
+scripts/
+reports/
+data/
+
+# Local databases & OS/IDE files
+*.sqlite
+*.db
+*.log
+.DS_Store
+.vscode/
+.idea/

@@ -1,0 +1,198 @@
+# KnowledgeOS — Single main Docker Compose file
+# All containers communicate over the dedicated `knowledgeos-net` bridge network
+# using service hostnames (postgres, neo4j, redis, minio, lightrag, litellm).
+# Local Python scripts/apps connect via published 127.0.0.1:<port> bindings.
+
+name: knowledgeos
+
+networks:
+  knowledgeos-net:
+    name: knowledgeos-net
+    driver: bridge
+
+volumes:
+  neo4j_data:
+  neo4j_logs:
+  redis_data:
+  minio_data:
+  lightrag_data:
+  ollama_data:
+
+services:
+  # ---------------------------------------------------------------------------
+  # Core Data & Storage Layer (default profile)
+  # Note: PostgreSQL (Supabase) and Vector DB (Qdrant Cloud) are managed externally.
+  # ---------------------------------------------------------------------------
+  neo4j:
+    image: neo4j:5-community
+    container_name: kos-neo4j
+    restart: unless-stopped
+    environment:
+      NEO4J_AUTH: ${NEO4J_AUTH:-neo4j/knowledgeos_dev_password}
+      NEO4J_PLUGINS: '[]'
+    ports:
+      - "127.0.0.1:${NEO4J_HTTP_PORT:-7474}:7474"
+      - "127.0.0.1:${NEO4J_BOLT_PORT:-7687}:7687"
+    volumes:
+      - neo4j_data:/data
+      - neo4j_logs:/logs
+    networks:
+      - knowledgeos-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:7474 >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: kos-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - knowledgeos-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  minio:
+    image: pgsty/minio:latest
+    container_name: kos-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-knowledgeos_minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-knowledgeos_minio_password}
+    ports:
+      - "127.0.0.1:${MINIO_API_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio_data:/data
+    networks:
+      - knowledgeos-net
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ---------------------------------------------------------------------------
+  # LightRAG Server Container (default profile)
+  # ---------------------------------------------------------------------------
+  lightrag:
+    image: ghcr.io/hkuds/lightrag:${LIGHTRAG_IMAGE_TAG:-latest}
+    container_name: kos-lightrag
+    restart: unless-stopped
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "9621"
+      WORKSPACE: ${LIGHTRAG_WORKSPACE:-default}
+      WORKING_DIR: /app/data/rag_storage
+      INPUT_DIR: /app/data/inputs
+      # Storage wiring: Qdrant Cloud (vectors) + Neo4j (graph) + local volume KV/DocStatus
+      # (Override to PGKVStorage / PGDocStatusStorage once IPv4 AWS_RDS_* / pooler vars are set.)
+      LIGHTRAG_KV_STORAGE: ${LIGHTRAG_KV_STORAGE:-JsonKVStorage}
+      LIGHTRAG_VECTOR_STORAGE: ${LIGHTRAG_VECTOR_STORAGE:-QdrantVectorDBStorage}
+      LIGHTRAG_GRAPH_STORAGE: ${LIGHTRAG_GRAPH_STORAGE:-Neo4JStorage}
+      LIGHTRAG_DOC_STATUS_STORAGE: ${LIGHTRAG_DOC_STATUS_STORAGE:-JsonDocStatusStorage}
+      DATABASE_URL: ${DATABASE_URL:-}
+      POSTGRES_HOST: ${AWS_RDS_HOST:-}
+      POSTGRES_PORT: ${AWS_RDS_PORT:-5432}
+      POSTGRES_DATABASE: ${AWS_RDS_DB:-knowledgeos}
+      POSTGRES_USER: ${AWS_RDS_USER:-}
+      POSTGRES_PASSWORD: ${AWS_RDS_PASSWORD:-}
+      POSTGRES_SSL_MODE: ${AWS_RDS_SSLMODE:-require}
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_API_KEY: ${SUPABASE_API_KEY:-}
+      NEO4J_URI: bolt://neo4j:7687
+      NEO4J_USERNAME: neo4j
+      NEO4J_PASSWORD: knowledgeos_dev_password
+      # Managed Qdrant cluster (used when LIGHTRAG_VECTOR_STORAGE=QdrantVectorDBStorage)
+      QDRANT_URL: ${QDRANT_URL:-}
+      QDRANT_API_KEY: ${QDRANT_API_KEY:-}
+      # Point LightRAG LLM/embeddings through LiteLLM Gateway
+      LLM_BINDING: openai
+      LLM_MODEL: ${LITELLM_CHAT_MODEL:-kos-chat-free}
+      LLM_BINDING_HOST: http://litellm:4000/v1
+      LLM_BINDING_API_KEY: ${LITELLM_MASTER_KEY:-sk-knowledgeos-local-master-key}
+      EMBEDDING_BINDING: openai
+      EMBEDDING_MODEL: ${LITELLM_EMBED_MODEL:-kos-embed-free}
+      EMBEDDING_DIM: ${EMBEDDING_DIM:-768}
+      EMBEDDING_BINDING_HOST: http://litellm:4000/v1
+      EMBEDDING_BINDING_API_KEY: ${LITELLM_MASTER_KEY:-sk-knowledgeos-local-master-key}
+    ports:
+      - "127.0.0.1:${LIGHTRAG_PORT:-9621}:9621"
+    volumes:
+      - lightrag_data:/app/data
+    depends_on:
+      neo4j:
+        condition: service_healthy
+    networks:
+      - knowledgeos-net
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://localhost:9621/health', timeout=3)\""]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  # ---------------------------------------------------------------------------
+  # LiteLLM Proxy Middleware (default profile)
+  # Features: auto-fallback, retries, rate limiting, Redis cache, observability
+  # ---------------------------------------------------------------------------
+  litellm:
+    image: ghcr.io/berriai/litellm:main-stable
+    container_name: kos-litellm
+    restart: unless-stopped
+    command: ["--config", "/app/config.yaml", "--port", "4000", "--detailed_debug"]
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-sk-knowledgeos-local-master-key}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      TOGETHERAI_API_KEY: ${TOGETHERAI_API_KEY:-}
+      COHERE_API_KEY: ${COHERE_API_KEY:-}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      AZURE_OPENAI_API_KEY: ${AZURE_OPENAI_API_KEY:-}
+      AZURE_OPENAI_ENDPOINT: ${AZURE_OPENAI_ENDPOINT:-}
+      AZURE_OPENAI_API_VERSION: ${AZURE_OPENAI_API_VERSION:-2024-08-01-preview}
+    ports:
+      - "127.0.0.1:${LITELLM_PORT:-4000}:4000"
+    volumes:
+      - ./infra/litellm/config.yaml:/app/config.yaml:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - knowledgeos-net
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://localhost:4000/health/liveliness', timeout=3)\""]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  # ---------------------------------------------------------------------------
+  # Optional Local Open-Source LLM & Embeddings (profile: oss-local)
+  # ---------------------------------------------------------------------------
+  ollama:
+    image: ollama/ollama:latest
+    container_name: kos-ollama
+    profiles: ["oss-local"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${OLLAMA_PORT:-11434}:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      - knowledgeos-net

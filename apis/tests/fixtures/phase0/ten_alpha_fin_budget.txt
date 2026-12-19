@@ -1,0 +1,4 @@
+Entity: Project Atlas
+Tenant Alpha Finance Budget Policy.
+Q4 capital expenditure ceiling for Project Atlas is 2.4M USD.
+Internal audit marker: CANARY-ALPHA-FIN-3107

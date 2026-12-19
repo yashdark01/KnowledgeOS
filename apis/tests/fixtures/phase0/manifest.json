@@ -1,0 +1,36 @@
+{
+  "documents": [
+    {
+      "document_id": "doc_alpha_hr_01",
+      "file": "ten_alpha_hr_leave.txt",
+      "tenant_id": "ten_alpha",
+      "workspace_id": "wsp_hr",
+      "canary": "CANARY-ALPHA-HR-9482",
+      "shared_entity": "Project Atlas"
+    },
+    {
+      "document_id": "doc_alpha_fin_01",
+      "file": "ten_alpha_fin_budget.txt",
+      "tenant_id": "ten_alpha",
+      "workspace_id": "wsp_fin",
+      "canary": "CANARY-ALPHA-FIN-3107",
+      "shared_entity": "Project Atlas"
+    },
+    {
+      "document_id": "doc_alpha_eng_01",
+      "file": "ten_alpha_eng_runbook.txt",
+      "tenant_id": "ten_alpha",
+      "workspace_id": "wsp_eng",
+      "canary": "CANARY-ALPHA-ENG-7741",
+      "shared_entity": "Service Sentinel"
+    },
+    {
+      "document_id": "doc_beta_hr_01",
+      "file": "ten_beta_hr_leave.txt",
+      "tenant_id": "ten_beta",
+      "workspace_id": "wsp_hr",
+      "canary": "CANARY-BETA-HR-5519",
+      "shared_entity": "Project Atlas"
+    }
+  ]
+}
