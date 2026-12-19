@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { Layers, LogOut, ShieldCheck } from "lucide-react";
+import { toast } from "sonner";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,17 +15,20 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import type { User } from "@/lib/types";
 import { useAppDispatch, useAppSelector } from "@/store";
-import { fetchMeThunk, logout } from "@/store/slices/authSlice";
+import { logoutThunk, setUser } from "@/store/slices/authSlice";
 
-export function AppHeader() {
+export function AppHeader({ initialUser }: { initialUser?: User | null }) {
   const dispatch = useAppDispatch();
   const router = useRouter();
-  const user = useAppSelector((s) => s.auth.user);
+  const user = useAppSelector((s) => s.auth.user) ?? initialUser ?? null;
 
   useEffect(() => {
-    void dispatch(fetchMeThunk());
-  }, [dispatch]);
+    if (initialUser) {
+      dispatch(setUser(initialUser));
+    }
+  }, [dispatch, initialUser]);
 
   const initials = (user?.full_name || user?.email || "U")
     .split(" ")
@@ -68,9 +72,11 @@ export function AppHeader() {
               <DropdownMenuLabel>{user.email}</DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuItem
-                onClick={() => {
-                  dispatch(logout());
-                  router.push("/login");
+                onClick={async () => {
+                  await dispatch(logoutThunk());
+                  toast.success("Signed out.");
+                  router.push("/sign-in");
+                  router.refresh();
                 }}
               >
                 <LogOut className="mr-2 h-4 w-4" />
@@ -80,7 +86,7 @@ export function AppHeader() {
           </DropdownMenu>
         ) : (
           <Button size="sm" asChild>
-            <Link href="/login">Sign in</Link>
+            <Link href="/sign-in">Sign in</Link>
           </Button>
         )}
       </div>

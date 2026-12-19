@@ -1,9 +1,17 @@
-# KnowledgeOS Web (Next.js)
+# KnowledgeOS Web (`web/`)
 
-Placeholder for the **Next.js** frontend application (implemented in **Phase 1**).
+**Next.js 15.5.14** (App Router, TypeScript, Tailwind CSS) frontend built with **100% Shadcn UI components** (`src/components/ui/*`), **Redux Toolkit (`createAsyncThunk`)**, and a shared **Axios** client (`src/lib/axios.ts`).
 
 ## Environment
 
 Copy `.env.example` to `.env.local` for local development. Only browser-safe `NEXT_PUBLIC_*` variables belong here—never backend secrets or API keys.
 
-All frontend-specific architecture notes and docs live in `web/docs/`.
+## Commands
+
+```bash
+npm install
+npm run dev    # http://127.0.0.1:3000
+npm run build  # Production build + type-check
+```
+
+See [web/docs/README.md](docs/README.md) for the route map, Redux slices, and UI rules.
