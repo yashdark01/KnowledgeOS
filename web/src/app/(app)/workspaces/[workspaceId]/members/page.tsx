@@ -133,17 +133,22 @@ export default function WorkspaceMembersPage() {
 
       <Card>
         <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>User ID</TableHead>
-              <TableHead>Role</TableHead>
-              <TableHead className="text-right">Action</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {members.map((m) => (
-              <TableRow key={m.user_id}>
-                <TableCell className="font-mono text-xs">{m.user_id}</TableCell>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Member</TableHead>
+                <TableHead>Role</TableHead>
+                <TableHead className="text-right">Action</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {members.map((m) => (
+                <TableRow key={m.user_id}>
+                  <TableCell>
+                    <div className="font-medium text-sm">{m.full_name || m.email || m.user_id}</div>
+                    <div className="font-mono text-xs text-muted-foreground">
+                      {m.email || m.user_id}
+                    </div>
+                  </TableCell>
                 <TableCell>
                   <Badge variant="secondary">{m.role}</Badge>
                 </TableCell>

@@ -40,7 +40,6 @@ function SignInForm() {
     if (loginThunk.fulfilled.match(res)) {
       toast.success("Welcome back!");
       router.push(callbackUrl);
-      router.refresh();
     }
   }
 

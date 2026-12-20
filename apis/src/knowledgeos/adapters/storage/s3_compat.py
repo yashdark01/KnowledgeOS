@@ -71,5 +71,23 @@ class S3CompatibleStorage:
 
         await asyncio.to_thread(_op)
 
+    async def presign_put(
+        self, key: str, *, content_type: str = "application/octet-stream", expires_in: int = 900
+    ) -> str:
+        def _op() -> str:
+            self._ensure_bucket_sync()
+            url: str = self._client.generate_presigned_url(
+                ClientMethod="put_object",
+                Params={
+                    "Bucket": self._bucket,
+                    "Key": key,
+                    "ContentType": content_type,
+                },
+                ExpiresIn=expires_in,
+            )
+            return url
+
+        return await asyncio.to_thread(_op)
+
     async def aclose(self) -> None:
         return None

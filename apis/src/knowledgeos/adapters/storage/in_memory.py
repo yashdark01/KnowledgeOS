@@ -22,5 +22,10 @@ class InMemoryObjectStorage:
     async def delete(self, key: str) -> None:
         self._objects.pop(key, None)
 
+    async def presign_put(
+        self, key: str, *, content_type: str = "application/octet-stream", expires_in: int = 900
+    ) -> str:
+        return f"https://in-memory.local/upload/{key}?expires_in={expires_in}"
+
     async def aclose(self) -> None:
         return None

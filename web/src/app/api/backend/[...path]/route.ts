@@ -23,19 +23,34 @@ async function proxy(request: NextRequest, pathParts: string[]) {
   if (contentType) headers.set("Content-Type", contentType);
 
   const hasBody = !["GET", "HEAD"].includes(request.method);
-  const upstream = await fetch(targetUrl, {
-    method: request.method,
-    headers,
-    body: hasBody ? await request.text() : undefined,
-    cache: "no-store",
-  });
+  const body = hasBody ? await request.arrayBuffer() : undefined;
+
+  let upstream: Response;
+  try {
+    upstream = await fetch(targetUrl, {
+      method: request.method,
+      headers,
+      body: body && body.byteLength > 0 ? body : undefined,
+      cache: "no-store",
+    });
+  } catch {
+    return NextResponse.json(
+      {
+        error: {
+          code: "UPSTREAM_UNAVAILABLE",
+          message: "Backend API is unreachable. Ensure `make api` is running.",
+        },
+      },
+      { status: 502 }
+    );
+  }
 
   if (upstream.status === 204) {
     return new NextResponse(null, { status: 204 });
   }
 
-  const bodyText = await upstream.text();
-  const response = new NextResponse(bodyText, {
+  const bodyBytes = await upstream.arrayBuffer();
+  const response = new NextResponse(bodyBytes, {
     status: upstream.status,
     headers: {
       "Content-Type": upstream.headers.get("Content-Type") || "application/json",
@@ -54,6 +69,11 @@ export async function GET(req: NextRequest, ctx: RouteCtx) {
 }
 
 export async function POST(req: NextRequest, ctx: RouteCtx) {
+  const { path } = await ctx.params;
+  return proxy(req, path);
+}
+
+export async function PUT(req: NextRequest, ctx: RouteCtx) {
   const { path } = await ctx.params;
   return proxy(req, path);
 }

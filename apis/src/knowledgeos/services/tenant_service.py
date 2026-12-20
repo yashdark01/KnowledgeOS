@@ -50,8 +50,10 @@ class TenantService:
         )
         return created
 
-    async def list_tenants(self, ctx: AuthContext) -> list[Tenant]:
-        return await self._repo.list_tenants_for_user(ctx.user_id)
+    async def list_tenants(
+        self, ctx: AuthContext, *, limit: int = 50, offset: int = 0
+    ) -> list[Tenant]:
+        return await self._repo.list_tenants_for_user(ctx.user_id, limit=limit, offset=offset)
 
     async def get_tenant(self, ctx: AuthContext, tenant_id: str) -> Tenant:
         membership = await self._repo.get_tenant_membership(tenant_id, ctx.user_id)
@@ -104,8 +106,12 @@ class TenantService:
         )
         return created
 
-    async def list_workspaces(self, ctx: AuthContext, tenant_id: str) -> list[Workspace]:
+    async def list_workspaces(
+        self, ctx: AuthContext, tenant_id: str, *, limit: int = 50, offset: int = 0
+    ) -> list[Workspace]:
         membership = await self._repo.get_tenant_membership(tenant_id, ctx.user_id)
         if membership is None:
             raise AuthorizationError("You do not have permission to access this tenant.")
-        return await self._repo.list_workspaces_for_user(tenant_id, ctx.user_id)
+        return await self._repo.list_workspaces_for_user(
+            tenant_id, ctx.user_id, limit=limit, offset=offset
+        )

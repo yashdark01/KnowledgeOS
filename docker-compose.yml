@@ -93,6 +93,7 @@ services:
       HOST: "0.0.0.0"
       PORT: "9621"
       WORKSPACE: ${LIGHTRAG_WORKSPACE:-default}
+      LIGHTRAG_API_KEY: ${LIGHTRAG_API_KEY:-}
       WORKING_DIR: /app/data/rag_storage
       INPUT_DIR: /app/data/inputs
       # Storage wiring: Qdrant Cloud (vectors) + Neo4j (graph) + local volume KV/DocStatus

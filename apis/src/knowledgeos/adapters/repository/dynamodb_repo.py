@@ -5,17 +5,20 @@ from __future__ import annotations
 from knowledgeos.domain.errors import ProviderNotConfiguredError
 from knowledgeos.domain.models import (
     AuditEvent,
-    DocumentMetadata,
     DocumentRecord,
+    DocumentVersion,
+    ExternalConnector,
     QueryFeedback,
     QueryRecord,
     Tenant,
     TenantMembership,
-    TenantScope,
+    UsageRecord,
+    UsageSummary,
     User,
     UserWithSecret,
     Workspace,
     WorkspaceAnalytics,
+    WorkspaceKnowledgeConfig,
     WorkspaceMembership,
 )
 
@@ -31,17 +34,6 @@ class DynamoDBMetadataRepo:
 
     def _not_implemented(self) -> None:
         raise NotImplementedError("Wire boto3 DynamoDB table calls when DynamoDB is enabled.")
-
-    async def save_document(self, record: DocumentMetadata) -> None:
-        self._not_implemented()
-
-    async def get_document(self, scope: TenantScope, document_id: str) -> DocumentMetadata | None:
-        self._not_implemented()
-        return None
-
-    async def delete_document(self, scope: TenantScope, document_id: str) -> bool:
-        self._not_implemented()
-        return False
 
     async def create_user(self, user: UserWithSecret) -> User:
         self._not_implemented()
@@ -63,7 +55,9 @@ class DynamoDBMetadataRepo:
         self._not_implemented()
         return None
 
-    async def list_tenants_for_user(self, user_id: str) -> list[Tenant]:
+    async def list_tenants_for_user(
+        self, user_id: str, *, limit: int = 50, offset: int = 0
+    ) -> list[Tenant]:
         self._not_implemented()
         return []
 
@@ -87,7 +81,9 @@ class DynamoDBMetadataRepo:
         self._not_implemented()
         raise AssertionError("unreachable")
 
-    async def list_workspaces_for_user(self, tenant_id: str, user_id: str) -> list[Workspace]:
+    async def list_workspaces_for_user(
+        self, tenant_id: str, user_id: str, *, limit: int = 50, offset: int = 0
+    ) -> list[Workspace]:
         self._not_implemented()
         return []
 
@@ -115,7 +111,15 @@ class DynamoDBMetadataRepo:
         self._not_implemented()
         raise AssertionError("unreachable")
 
-    async def list_audit_events(self, tenant_id: str, *, limit: int = 100) -> list[AuditEvent]:
+    async def list_audit_events(
+        self,
+        tenant_id: str,
+        *,
+        action: str | None = None,
+        workspace_id: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[AuditEvent]:
         self._not_implemented()
         return []
 
@@ -127,7 +131,9 @@ class DynamoDBMetadataRepo:
         self._not_implemented()
         return None
 
-    async def list_document_records(self, workspace_id: str) -> list[DocumentRecord]:
+    async def list_document_records(
+        self, workspace_id: str, *, limit: int = 50, offset: int = 0
+    ) -> list[DocumentRecord]:
         self._not_implemented()
         return []
 
@@ -157,5 +163,51 @@ class DynamoDBMetadataRepo:
         self._not_implemented()
         raise AssertionError("unreachable")
 
+    async def add_document_version(self, version: DocumentVersion) -> DocumentVersion:
+        self._not_implemented()
+        raise AssertionError("unreachable")
+
+    async def list_document_versions(self, document_id: str) -> list[DocumentVersion]:
+        self._not_implemented()
+        return []
+
+    async def get_workspace_config(self, workspace_id: str) -> WorkspaceKnowledgeConfig | None:
+        self._not_implemented()
+        return None
+
+    async def upsert_workspace_config(
+        self, config: WorkspaceKnowledgeConfig
+    ) -> WorkspaceKnowledgeConfig:
+        self._not_implemented()
+        raise AssertionError("unreachable")
+
+    async def record_usage(self, record: UsageRecord) -> UsageRecord:
+        self._not_implemented()
+        raise AssertionError("unreachable")
+
+    async def get_usage_summary(self, tenant_id: str) -> UsageSummary:
+        self._not_implemented()
+        raise AssertionError("unreachable")
+
     async def aclose(self) -> None:
         return None
+
+    async def create_connector(self, connector: ExternalConnector) -> ExternalConnector:
+        self._not_implemented()
+        raise AssertionError("unreachable")
+
+    async def get_connector(self, connector_id: str) -> ExternalConnector | None:
+        self._not_implemented()
+        return None
+
+    async def list_connectors(self, workspace_id: str) -> list[ExternalConnector]:
+        self._not_implemented()
+        return []
+
+    async def update_connector(self, connector: ExternalConnector) -> ExternalConnector:
+        self._not_implemented()
+        raise AssertionError("unreachable")
+
+    async def delete_connector(self, connector_id: str) -> bool:
+        self._not_implemented()
+        return False

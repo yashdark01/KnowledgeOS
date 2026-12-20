@@ -6,7 +6,10 @@ One centralized AI knowledge platform. Multiple workspaces. Isolated knowledge. 
 
 - **Phase 0 — Technical Validation:** Complete (`docker-compose.yml`, DI + Ports & Adapters, `USE_AWS_*` flags, LiteLLM gateway, LightRAG container, Supabase PG + Qdrant Cloud verified, ADR-001–010).
 - **Phase 1 — Platform Foundation:** Complete (FastAPI `/api/v1`, JWT + `bcrypt` auth, RBAC, audit logs, Alembic `0001`).
-- **Phase 2 & 3 — Documents, Assistant & Shadcn UI:** Complete (all **28 PRD §12 REST endpoints**, Alembic `0002`, real `boto3` S3/MinIO storage, **Next.js 15.5.14 + 100% Shadcn UI + Redux Toolkit + Axios**).
+- **Phase 2 & 3 — Documents, Assistant & Shadcn UI:** Complete (all REST endpoints, Alembic `0002`, real `boto3` S3/MinIO storage, **Next.js 15.5.14 + 100% Shadcn UI + Redux Toolkit + Axios**, strict `HttpOnly` cookie auth middleware & DAL).
+- **Phase 4 & Gap Closures — Governance, Worker & Hardening:** Complete (Alembic `0003`, document versions, workspace knowledge/retention config, usage/cost summary, standalone `knowledgeos.workers.ingestion` over Redis Streams + DLQ, Redis Pub/Sub events, pre-signed PUT URLs, `ocr_enabled` enforcement, pagination, sliding-window rate limiting with stale-bucket pruning).
+- **Top-3 Feature Completion:** Complete (**TEN-08** authorized cross-workspace search, **DOC-09** bulk multi-file upload, **DOC-10** external storage connectors + Alembic `0004` applied on Supabase, **Azure AI Document Intelligence** async REST OCR adapter).
+- **Automated Testing:** Complete — **58/58 backend offline tests (83% coverage)**, **2/2 live Redis/LightRAG tests**, **7/7 frontend Jest + React Testing Library suites (32/32 tests, ~80% coverage)**, strict `mypy` (88 source files), `ruff`, `tsc --noEmit`.
 
 ## Repository Layout
 
@@ -70,17 +73,22 @@ cd apis && .venv/bin/python scripts/phase0/check_connections.py
 # 3. Start all 5 core containers on knowledgeos-net
 make up
 
-# 4. Run Alembic database migrations (0001 + 0002)
+# 4. Run Alembic database migrations (0001 -> 0004)
 make migrate
 
 # 5. Start the FastAPI backend server (http://127.0.0.1:8000/docs)
 make api
 
-# 6. Start the Next.js web app in a second terminal (http://127.0.0.1:3000)
+# 6. Start the async ingestion worker (Redis Streams) in a second terminal
+make worker
+
+# 7. Start the Next.js web app in a third terminal (http://127.0.0.1:3000)
 make web
 
-# 7. Run all automated checks (Phase 0 + 1 + 3 tests, ruff, mypy --strict)
+# 8. Run all automated checks (backend pytest + coverage, live smoke, frontend Jest, lint)
 make test
+make test-live
+make test-web
 make lint
 
 # Stop all containers when done

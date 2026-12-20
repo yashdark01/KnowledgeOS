@@ -12,6 +12,7 @@ apis/.venv/
 .coverage
 htmlcov/
 coverage.xml
+web/coverage/
 *.egg-info/
 dist/
 build/

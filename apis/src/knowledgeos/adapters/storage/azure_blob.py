@@ -25,5 +25,10 @@ class AzureBlobStorage:
     async def delete(self, key: str) -> None:
         raise NotImplementedError("Wire azure-storage-blob SDK when Azure Blob is enabled.")
 
+    async def presign_put(
+        self, key: str, *, content_type: str = "application/octet-stream", expires_in: int = 900
+    ) -> str:
+        raise NotImplementedError("Wire Azure Blob SAS URL when Azure Blob is enabled.")
+
     async def aclose(self) -> None:
         return None

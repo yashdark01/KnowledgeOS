@@ -148,6 +148,8 @@ class WorkspaceMembership(BaseModel):
     workspace_id: str
     user_id: str
     role: WorkspaceRole
+    email: str = ""
+    full_name: str = ""
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
@@ -198,6 +200,7 @@ class UploadSession(BaseModel):
     mime_type: str
     size_bytes: int
     object_key: str
+    upload_url: str = ""
     expires_in_seconds: int = 900
 
 
@@ -255,3 +258,93 @@ class WorkspaceAnalytics(BaseModel):
     insufficient_evidence_queries: int = 0
     feedback_up: int = 0
     feedback_down: int = 0
+
+
+# ---------------------------------------------------------------------------
+# Phase 4 — Governance: Versions, Workspace Config, Usage & Cost (PRD §4.5, §11)
+# ---------------------------------------------------------------------------
+
+
+class DocumentVersion(BaseModel):
+    version_id: str
+    document_id: str
+    tenant_id: str
+    workspace_id: str
+    version_number: int
+    object_key: str
+    checksum_sha256: str
+    size_bytes: int
+    status: DocumentStatus = "indexed"
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+class WorkspaceKnowledgeConfig(BaseModel):
+    workspace_id: str
+    tenant_id: str
+    default_retrieval_mode: RetrievalMode = "hybrid"
+    llm_model_alias: str = "kos-chat-free"
+    embedding_model_alias: str = "kos-embed-free"
+    ocr_enabled: bool = True
+    retention_days: int = 365
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+class UsageRecord(BaseModel):
+    usage_id: str
+    tenant_id: str
+    workspace_id: str | None = None
+    user_id: str
+    operation: str  # query | ingest | search
+    provider: str
+    model: str
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    latency_ms: int = 0
+    estimated_cost_usd: float = 0.0
+    trace_id: str = ""
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+class UsageSummary(BaseModel):
+    tenant_id: str
+    total_operations: int = 0
+    total_prompt_tokens: int = 0
+    total_completion_tokens: int = 0
+    total_estimated_cost_usd: float = 0.0
+    by_operation: dict[str, int] = Field(default_factory=dict)
+    avg_latency_ms: float = 0.0
+
+
+# ---------------------------------------------------------------------------
+# Phase 5 (Top-3 Completion) — Cross-Workspace Search & External Connectors
+# ---------------------------------------------------------------------------
+
+ConnectorType = Literal["s3_prefix", "https_url"]
+
+
+class CrossWorkspaceCitation(Citation):
+    workspace_id: str
+    workspace_name: str
+
+
+class ExternalConnector(BaseModel):
+    connector_id: str
+    tenant_id: str
+    workspace_id: str
+    name: str
+    connector_type: ConnectorType
+    config: dict[str, Any] = Field(default_factory=dict)
+    status: Literal["active", "paused", "error"] = "active"
+    last_synced_at: datetime | None = None
+    last_error: str = ""
+    created_by: str
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+class ConnectorSyncResult(BaseModel):
+    connector_id: str
+    fetched: int = 0
+    ingested: int = 0
+    failed: int = 0
+    errors: list[str] = Field(default_factory=list)

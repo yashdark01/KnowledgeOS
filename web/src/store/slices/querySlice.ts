@@ -1,9 +1,16 @@
 import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
 import { apiClient, extractApiError } from "@/lib/axios";
-import type { QueryRecord, RetrievalMode } from "@/lib/types";
+import type {
+  Citation,
+  CrossWorkspaceCitation,
+  QueryRecord,
+  RetrievalMode,
+} from "@/lib/types";
 
 interface QueryState {
   history: QueryRecord[];
+  evidence: Citation[];
+  crossWorkspaceResults: CrossWorkspaceCitation[];
   loading: boolean;
   submitting: boolean;
   error: string | null;
@@ -11,6 +18,8 @@ interface QueryState {
 
 const initialState: QueryState = {
   history: [],
+  evidence: [],
+  crossWorkspaceResults: [],
   loading: false,
   submitting: false,
   error: null,
@@ -64,6 +73,53 @@ export const submitFeedbackThunk = createAsyncThunk(
   }
 );
 
+export const searchEvidenceThunk = createAsyncThunk(
+  "queries/searchEvidence",
+  async (
+    payload: { workspaceId: string; query: string; mode: RetrievalMode },
+    { rejectWithValue }
+  ) => {
+    try {
+      const { data } = await apiClient.post<Citation[]>(
+        `/workspaces/${payload.workspaceId}/search`,
+        { query: payload.query, mode: payload.mode }
+      );
+      return data;
+    } catch (err) {
+      return rejectWithValue(extractApiError(err));
+    }
+  }
+);
+
+export const searchCrossWorkspaceThunk = createAsyncThunk(
+  "queries/searchCrossWorkspace",
+  async (
+    payload: {
+      tenantId: string;
+      query: string;
+      workspace_ids?: string[];
+      mode: RetrievalMode;
+      limit?: number;
+    },
+    { rejectWithValue }
+  ) => {
+    try {
+      const { data } = await apiClient.post<CrossWorkspaceCitation[]>(
+        `/tenants/${payload.tenantId}/search`,
+        {
+          query: payload.query,
+          workspace_ids: payload.workspace_ids,
+          mode: payload.mode,
+          limit: payload.limit ?? 20,
+        }
+      );
+      return data;
+    } catch (err) {
+      return rejectWithValue(extractApiError(err));
+    }
+  }
+);
+
 const querySlice = createSlice({
   name: "queries",
   initialState,
@@ -93,6 +149,30 @@ const querySlice = createSlice({
       .addCase(askQueryThunk.rejected, (s, a) => {
         s.submitting = false;
         s.error = String(a.payload ?? "Query failed.");
+      })
+      .addCase(searchEvidenceThunk.pending, (s) => {
+        s.submitting = true;
+        s.error = null;
+      })
+      .addCase(searchEvidenceThunk.fulfilled, (s, a) => {
+        s.submitting = false;
+        s.evidence = a.payload;
+      })
+      .addCase(searchEvidenceThunk.rejected, (s, a) => {
+        s.submitting = false;
+        s.error = String(a.payload ?? "Evidence search failed.");
+      })
+      .addCase(searchCrossWorkspaceThunk.pending, (s) => {
+        s.submitting = true;
+        s.error = null;
+      })
+      .addCase(searchCrossWorkspaceThunk.fulfilled, (s, a) => {
+        s.submitting = false;
+        s.crossWorkspaceResults = a.payload;
+      })
+      .addCase(searchCrossWorkspaceThunk.rejected, (s, a) => {
+        s.submitting = false;
+        s.error = String(a.payload ?? "Cross-workspace search failed.");
       });
   },
 });

@@ -54,7 +54,6 @@ function SignUpForm() {
     if (registerThunk.fulfilled.match(res)) {
       toast.success("Account created successfully!");
       router.push(callbackUrl);
-      router.refresh();
     }
   }
 

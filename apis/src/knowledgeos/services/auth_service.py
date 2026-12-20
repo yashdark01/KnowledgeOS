@@ -39,12 +39,8 @@ class AuthService:
 
     async def resolve_context(self, token: str, *, trace_id: str = "") -> AuthContext:
         claims = self._auth.decode_access_token(token)
-        user = await self._repo.get_user_by_id(claims["user_id"])
-        if user is None or user.status != "active":
-            raise AuthenticationError("User account not found or inactive.")
         return AuthContext(
-            user_id=user.user_id,
-            email=user.email,
-            full_name=user.full_name,
+            user_id=claims["user_id"],
+            email=claims["email"],
             trace_id=trace_id,
         )

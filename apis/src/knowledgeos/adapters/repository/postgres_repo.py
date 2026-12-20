@@ -17,11 +17,15 @@ from sqlalchemy.ext.asyncio import (
 from knowledgeos.adapters.repository.db_models import (
     AuditEventORM,
     DocumentORM,
+    DocumentVersionORM,
+    ExternalConnectorORM,
     QueryFeedbackORM,
     QueryRecordORM,
     TenantMembershipORM,
     TenantORM,
+    UsageRecordORM,
     UserORM,
+    WorkspaceKnowledgeConfigORM,
     WorkspaceMembershipORM,
     WorkspaceORM,
 )
@@ -29,9 +33,10 @@ from knowledgeos.domain.errors import ConflictError, ProviderNotConfiguredError
 from knowledgeos.domain.models import (
     AuditEvent,
     Citation,
-    DocumentMetadata,
     DocumentRecord,
     DocumentStatus,
+    DocumentVersion,
+    ExternalConnector,
     FeedbackRating,
     QueryFeedback,
     QueryRecord,
@@ -39,11 +44,13 @@ from knowledgeos.domain.models import (
     Tenant,
     TenantMembership,
     TenantRole,
-    TenantScope,
+    UsageRecord,
+    UsageSummary,
     User,
     UserWithSecret,
     Workspace,
     WorkspaceAnalytics,
+    WorkspaceKnowledgeConfig,
     WorkspaceMembership,
     WorkspaceRole,
 )
@@ -71,21 +78,15 @@ class PostgresMetadataRepo:
         url, connect_args = to_asyncpg_url_and_args(database_url)
         self._engine: AsyncEngine = create_async_engine(
             url,
-            pool_pre_ping=True,
+            pool_pre_ping=False,
+            pool_size=10,
+            max_overflow=10,
+            pool_recycle=300,
             connect_args=connect_args,
         )
         self._sessions: async_sessionmaker[AsyncSession] = async_sessionmaker(
             self._engine, expire_on_commit=False
         )
-
-    async def save_document(self, record: DocumentMetadata) -> None:
-        raise NotImplementedError("Document persistence activates in Phase 2.")
-
-    async def get_document(self, scope: TenantScope, document_id: str) -> DocumentMetadata | None:
-        raise NotImplementedError("Document persistence activates in Phase 2.")
-
-    async def delete_document(self, scope: TenantScope, document_id: str) -> bool:
-        raise NotImplementedError("Document persistence activates in Phase 2.")
 
     async def create_user(self, user: UserWithSecret) -> User:
         orm = UserORM(
@@ -168,12 +169,16 @@ class PostgresMetadataRepo:
             created_at=row.created_at,
         )
 
-    async def list_tenants_for_user(self, user_id: str) -> list[Tenant]:
+    async def list_tenants_for_user(
+        self, user_id: str, *, limit: int = 50, offset: int = 0
+    ) -> list[Tenant]:
         stmt = (
             select(TenantORM)
             .join(TenantMembershipORM, TenantMembershipORM.tenant_id == TenantORM.id)
             .where(TenantMembershipORM.user_id == user_id)
             .order_by(TenantORM.created_at.desc())
+            .offset(offset)
+            .limit(limit)
         )
         async with self._sessions() as session:
             rows = (await session.scalars(stmt)).all()
@@ -271,13 +276,17 @@ class PostgresMetadataRepo:
                 await session.commit()
         return workspace
 
-    async def list_workspaces_for_user(self, tenant_id: str, user_id: str) -> list[Workspace]:
+    async def list_workspaces_for_user(
+        self, tenant_id: str, user_id: str, *, limit: int = 50, offset: int = 0
+    ) -> list[Workspace]:
         tm = await self.get_tenant_membership(tenant_id, user_id)
         if tm and tm.role in {"platform_admin", "tenant_admin"}:
             stmt = (
                 select(WorkspaceORM)
                 .where(WorkspaceORM.tenant_id == tenant_id)
                 .order_by(WorkspaceORM.created_at.desc())
+                .offset(offset)
+                .limit(limit)
             )
         else:
             stmt = (
@@ -290,6 +299,8 @@ class PostgresMetadataRepo:
                     WorkspaceMembershipORM.user_id == user_id,
                 )
                 .order_by(WorkspaceORM.created_at.desc())
+                .offset(offset)
+                .limit(limit)
             )
         async with self._sessions() as session:
             rows = (await session.scalars(stmt)).all()
@@ -396,13 +407,21 @@ class PostgresMetadataRepo:
             await session.commit()
         return event
 
-    async def list_audit_events(self, tenant_id: str, *, limit: int = 100) -> list[AuditEvent]:
-        stmt = (
-            select(AuditEventORM)
-            .where(AuditEventORM.tenant_id == tenant_id)
-            .order_by(AuditEventORM.created_at.desc())
-            .limit(limit)
-        )
+    async def list_audit_events(
+        self,
+        tenant_id: str,
+        *,
+        action: str | None = None,
+        workspace_id: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[AuditEvent]:
+        stmt = select(AuditEventORM).where(AuditEventORM.tenant_id == tenant_id)
+        if action:
+            stmt = stmt.where(AuditEventORM.action == action)
+        if workspace_id:
+            stmt = stmt.where(AuditEventORM.workspace_id == workspace_id)
+        stmt = stmt.order_by(AuditEventORM.created_at.desc()).offset(offset).limit(limit)
         async with self._sessions() as session:
             rows = (await session.scalars(stmt)).all()
         return [
@@ -465,11 +484,15 @@ class PostgresMetadataRepo:
             row = await session.get(DocumentORM, document_id)
         return self._doc_from_orm(row) if row else None
 
-    async def list_document_records(self, workspace_id: str) -> list[DocumentRecord]:
+    async def list_document_records(
+        self, workspace_id: str, *, limit: int = 50, offset: int = 0
+    ) -> list[DocumentRecord]:
         stmt = (
             select(DocumentORM)
             .where(DocumentORM.workspace_id == workspace_id, DocumentORM.status != "deleted")
             .order_by(DocumentORM.created_at.desc())
+            .offset(offset)
+            .limit(limit)
         )
         async with self._sessions() as session:
             rows = (await session.scalars(stmt)).all()
@@ -598,5 +621,200 @@ class PostgresMetadataRepo:
             feedback_down=sum(1 for f in feedbacks if cast(FeedbackRating, f.rating) == "down"),
         )
 
+    async def add_document_version(self, version: DocumentVersion) -> DocumentVersion:
+        orm = DocumentVersionORM(
+            id=version.version_id,
+            document_id=version.document_id,
+            tenant_id=version.tenant_id,
+            workspace_id=version.workspace_id,
+            version_number=version.version_number,
+            object_key=version.object_key,
+            checksum_sha256=version.checksum_sha256,
+            size_bytes=version.size_bytes,
+            status=version.status,
+            created_at=version.created_at,
+        )
+        async with self._sessions() as session:
+            session.add(orm)
+            await session.commit()
+        return version
+
+    async def list_document_versions(self, document_id: str) -> list[DocumentVersion]:
+        stmt = (
+            select(DocumentVersionORM)
+            .where(DocumentVersionORM.document_id == document_id)
+            .order_by(DocumentVersionORM.version_number.desc())
+        )
+        async with self._sessions() as session:
+            rows = (await session.scalars(stmt)).all()
+        return [
+            DocumentVersion(
+                version_id=r.id,
+                document_id=r.document_id,
+                tenant_id=r.tenant_id,
+                workspace_id=r.workspace_id,
+                version_number=r.version_number,
+                object_key=r.object_key,
+                checksum_sha256=r.checksum_sha256,
+                size_bytes=r.size_bytes,
+                status=cast(DocumentStatus, r.status),
+                created_at=r.created_at,
+            )
+            for r in rows
+        ]
+
+    async def get_workspace_config(self, workspace_id: str) -> WorkspaceKnowledgeConfig | None:
+        async with self._sessions() as session:
+            row = await session.get(WorkspaceKnowledgeConfigORM, workspace_id)
+        if row is None:
+            return None
+        return WorkspaceKnowledgeConfig(
+            workspace_id=row.workspace_id,
+            tenant_id=row.tenant_id,
+            default_retrieval_mode=cast(RetrievalMode, row.default_retrieval_mode),
+            llm_model_alias=row.llm_model_alias,
+            embedding_model_alias=row.embedding_model_alias,
+            ocr_enabled=row.ocr_enabled,
+            retention_days=row.retention_days,
+            updated_at=row.updated_at,
+        )
+
+    async def upsert_workspace_config(
+        self, config: WorkspaceKnowledgeConfig
+    ) -> WorkspaceKnowledgeConfig:
+        async with self._sessions() as session:
+            existing = await session.get(WorkspaceKnowledgeConfigORM, config.workspace_id)
+            if existing is None:
+                session.add(
+                    WorkspaceKnowledgeConfigORM(
+                        workspace_id=config.workspace_id,
+                        tenant_id=config.tenant_id,
+                        default_retrieval_mode=config.default_retrieval_mode,
+                        llm_model_alias=config.llm_model_alias,
+                        embedding_model_alias=config.embedding_model_alias,
+                        ocr_enabled=config.ocr_enabled,
+                        retention_days=config.retention_days,
+                        updated_at=config.updated_at,
+                    )
+                )
+            else:
+                existing.default_retrieval_mode = config.default_retrieval_mode
+                existing.llm_model_alias = config.llm_model_alias
+                existing.embedding_model_alias = config.embedding_model_alias
+                existing.ocr_enabled = config.ocr_enabled
+                existing.retention_days = config.retention_days
+                existing.updated_at = config.updated_at
+            await session.commit()
+        return config
+
+    async def record_usage(self, record: UsageRecord) -> UsageRecord:
+        orm = UsageRecordORM(
+            id=record.usage_id,
+            tenant_id=record.tenant_id,
+            workspace_id=record.workspace_id,
+            user_id=record.user_id,
+            operation=record.operation,
+            provider=record.provider,
+            model=record.model,
+            prompt_tokens=record.prompt_tokens,
+            completion_tokens=record.completion_tokens,
+            latency_ms=record.latency_ms,
+            estimated_cost_usd=record.estimated_cost_usd,
+            trace_id=record.trace_id,
+            created_at=record.created_at,
+        )
+        async with self._sessions() as session:
+            session.add(orm)
+            await session.commit()
+        return record
+
+    async def get_usage_summary(self, tenant_id: str) -> UsageSummary:
+        stmt = select(UsageRecordORM).where(UsageRecordORM.tenant_id == tenant_id)
+        async with self._sessions() as session:
+            rows = (await session.scalars(stmt)).all()
+        by_op: dict[str, int] = {}
+        for r in rows:
+            by_op[r.operation] = by_op.get(r.operation, 0) + 1
+        avg_lat = (sum(r.latency_ms for r in rows) / len(rows)) if rows else 0.0
+        return UsageSummary(
+            tenant_id=tenant_id,
+            total_operations=len(rows),
+            total_prompt_tokens=sum(r.prompt_tokens for r in rows),
+            total_completion_tokens=sum(r.completion_tokens for r in rows),
+            total_estimated_cost_usd=round(sum(r.estimated_cost_usd for r in rows), 6),
+            by_operation=by_op,
+            avg_latency_ms=round(avg_lat, 1),
+        )
+
     async def aclose(self) -> None:
         await self._engine.dispose()
+
+    @staticmethod
+    def _to_connector(row: ExternalConnectorORM) -> ExternalConnector:
+        return ExternalConnector(
+            connector_id=row.id,
+            tenant_id=row.tenant_id,
+            workspace_id=row.workspace_id,
+            name=row.name,
+            connector_type=row.connector_type,  # type: ignore[arg-type]
+            config=dict(row.config_json or {}),
+            status=row.status,  # type: ignore[arg-type]
+            last_synced_at=row.last_synced_at,
+            last_error=row.last_error,
+            created_by=row.created_by,
+            created_at=row.created_at,
+            updated_at=row.updated_at,
+        )
+
+    async def create_connector(self, connector: ExternalConnector) -> ExternalConnector:
+        orm = ExternalConnectorORM(
+            id=connector.connector_id,
+            tenant_id=connector.tenant_id,
+            workspace_id=connector.workspace_id,
+            name=connector.name,
+            connector_type=connector.connector_type,
+            config_json=connector.config,
+            status=connector.status,
+            last_synced_at=connector.last_synced_at,
+            last_error=connector.last_error,
+            created_by=connector.created_by,
+            created_at=connector.created_at,
+            updated_at=connector.updated_at,
+        )
+        async with self._sessions() as session:
+            session.add(orm)
+            await session.commit()
+        return connector
+
+    async def get_connector(self, connector_id: str) -> ExternalConnector | None:
+        async with self._sessions() as session:
+            row = await session.get(ExternalConnectorORM, connector_id)
+            return self._to_connector(row) if row is not None else None
+
+    async def list_connectors(self, workspace_id: str) -> list[ExternalConnector]:
+        stmt = (
+            select(ExternalConnectorORM)
+            .where(ExternalConnectorORM.workspace_id == workspace_id)
+            .order_by(ExternalConnectorORM.created_at.desc())
+        )
+        async with self._sessions() as session:
+            rows = (await session.scalars(stmt)).all()
+            return [self._to_connector(r) for r in rows]
+
+    async def update_connector(self, connector: ExternalConnector) -> ExternalConnector:
+        async with self._sessions() as session:
+            row = await session.get(ExternalConnectorORM, connector.connector_id)
+            if row is not None:
+                row.status = connector.status
+                row.last_synced_at = connector.last_synced_at
+                row.last_error = connector.last_error
+                row.updated_at = connector.updated_at
+                await session.commit()
+        return connector
+
+    async def delete_connector(self, connector_id: str) -> bool:
+        stmt = delete(ExternalConnectorORM).where(ExternalConnectorORM.id == connector_id)
+        async with self._sessions() as session:
+            res = await session.execute(stmt)
+            await session.commit()
+            return bool(res.rowcount)  # type: ignore[attr-defined]

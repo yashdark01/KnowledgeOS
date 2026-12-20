@@ -74,7 +74,17 @@ class WorkspaceService:
 
     async def list_members(self, ctx: AuthContext, workspace_id: str) -> list[WorkspaceMembership]:
         await self._require_workspace_access(ctx, workspace_id)
-        return await self._repo.list_workspace_members(workspace_id)
+        members = await self._repo.list_workspace_members(workspace_id)
+        enriched: list[WorkspaceMembership] = []
+        for m in members:
+            user = await self._repo.get_user_by_id(m.user_id)
+            if user is not None:
+                enriched.append(
+                    m.model_copy(update={"email": user.email, "full_name": user.full_name})
+                )
+            else:
+                enriched.append(m)
+        return enriched
 
     async def add_member(
         self,

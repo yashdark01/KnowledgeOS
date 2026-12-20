@@ -21,7 +21,13 @@ export const SESSION_COOKIE_OPTIONS = {
  * with a single slash (rejects `//evil.com`, `https://evil.com`, etc.).
  */
 export function sanitizeCallbackUrl(raw: string | null | undefined, fallback = "/dashboard"): string {
-  if (!raw || !raw.startsWith("/") || raw.startsWith("//") || raw.includes("://")) {
+  if (
+    !raw ||
+    !raw.startsWith("/") ||
+    raw.startsWith("//") ||
+    raw.includes("\\") ||
+    raw.includes("://")
+  ) {
     return fallback;
   }
   return raw;

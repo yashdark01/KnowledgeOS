@@ -4,11 +4,16 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 
-from knowledgeos.api.deps import get_current_context, get_tenant_service
-from knowledgeos.api.schemas import CreateTenantRequest, CreateWorkspaceRequest
-from knowledgeos.domain.models import AuthContext, Tenant, Workspace
+from knowledgeos.api.deps import get_current_context, get_query_service, get_tenant_service
+from knowledgeos.api.schemas import (
+    CreateTenantRequest,
+    CreateWorkspaceRequest,
+    CrossWorkspaceSearchRequest,
+)
+from knowledgeos.domain.models import AuthContext, CrossWorkspaceCitation, Tenant, Workspace
+from knowledgeos.services.query_service import QueryService
 from knowledgeos.services.tenant_service import TenantService
 
 router = APIRouter(prefix="/tenants", tags=["tenants"])
@@ -27,8 +32,10 @@ async def create_tenant(
 async def list_tenants(
     ctx: Annotated[AuthContext, Depends(get_current_context)],
     svc: Annotated[TenantService, Depends(get_tenant_service)],
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
 ) -> list[Tenant]:
-    return await svc.list_tenants(ctx)
+    return await svc.list_tenants(ctx, limit=limit, offset=offset)
 
 
 @router.get("/{tenant_id}", response_model=Tenant)
@@ -64,5 +71,24 @@ async def list_workspaces(
     tenant_id: str,
     ctx: Annotated[AuthContext, Depends(get_current_context)],
     svc: Annotated[TenantService, Depends(get_tenant_service)],
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
 ) -> list[Workspace]:
-    return await svc.list_workspaces(ctx, tenant_id)
+    return await svc.list_workspaces(ctx, tenant_id, limit=limit, offset=offset)
+
+
+@router.post("/{tenant_id}/search", response_model=list[CrossWorkspaceCitation])
+async def search_cross_workspace(
+    tenant_id: str,
+    payload: CrossWorkspaceSearchRequest,
+    ctx: Annotated[AuthContext, Depends(get_current_context)],
+    query_svc: Annotated[QueryService, Depends(get_query_service)],
+) -> list[CrossWorkspaceCitation]:
+    return await query_svc.search_cross_workspace(
+        ctx,
+        tenant_id,
+        query=payload.query,
+        workspace_ids=payload.workspace_ids,
+        mode=payload.mode,
+        limit=payload.limit,
+    )

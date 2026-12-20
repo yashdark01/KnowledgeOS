@@ -54,7 +54,14 @@ class AuditService:
         return event
 
     async def list_for_tenant(
-        self, ctx: AuthContext, tenant_id: str, *, limit: int = 100
+        self,
+        ctx: AuthContext,
+        tenant_id: str,
+        *,
+        action: str | None = None,
+        workspace_id: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
     ) -> list[AuditEvent]:
         membership = await self._repo.get_tenant_membership(tenant_id, ctx.user_id)
         if membership is None or membership.role not in {
@@ -63,4 +70,10 @@ class AuditService:
             "auditor",
         }:
             raise AuthorizationError("You do not have permission to view audit events.")
-        return await self._repo.list_audit_events(tenant_id, limit=min(max(limit, 1), 200))
+        return await self._repo.list_audit_events(
+            tenant_id,
+            action=action,
+            workspace_id=workspace_id,
+            limit=min(max(limit, 1), 200),
+            offset=max(offset, 0),
+        )

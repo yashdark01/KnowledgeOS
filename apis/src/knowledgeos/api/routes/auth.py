@@ -6,8 +6,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
 
-from knowledgeos.api.deps import get_auth_service, get_current_context
+from knowledgeos.api.deps import get_auth_service, get_container, get_current_context
 from knowledgeos.api.schemas import AuthResponse, LoginRequest, RegisterRequest
+from knowledgeos.container import Container
+from knowledgeos.domain.errors import AuthenticationError
 from knowledgeos.domain.models import AuthContext, User
 from knowledgeos.services.auth_service import AuthService
 
@@ -35,5 +37,11 @@ async def login(
 
 
 @router.get("/me", response_model=User)
-async def me(ctx: Annotated[AuthContext, Depends(get_current_context)]) -> User:
-    return User(user_id=ctx.user_id, email=ctx.email, full_name=ctx.full_name)
+async def me(
+    ctx: Annotated[AuthContext, Depends(get_current_context)],
+    c: Annotated[Container, Depends(get_container)],
+) -> User:
+    user = await c.repository().get_user_by_id(ctx.user_id)
+    if user is None or user.status != "active":
+        raise AuthenticationError("User account not found or inactive.")
+    return user

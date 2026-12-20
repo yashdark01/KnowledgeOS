@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     api_host: str = "127.0.0.1"
     api_port: int = 8000
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+    rate_limit_enabled: bool = True
     auth_provider: str = "local_jwt"
     jwt_secret_key: str = "dev-only-change-me-in-production-32chars"
     jwt_algorithm: str = "HS256"

@@ -6,31 +6,25 @@ from typing import Protocol
 
 from knowledgeos.domain.models import (
     AuditEvent,
-    DocumentMetadata,
     DocumentRecord,
+    DocumentVersion,
+    ExternalConnector,
     QueryFeedback,
     QueryRecord,
     Tenant,
     TenantMembership,
-    TenantScope,
+    UsageRecord,
+    UsageSummary,
     User,
     UserWithSecret,
     Workspace,
     WorkspaceAnalytics,
+    WorkspaceKnowledgeConfig,
     WorkspaceMembership,
 )
 
 
 class MetadataRepository(Protocol):
-    # Documents (Phase 0 / Phase 2)
-    async def save_document(self, record: DocumentMetadata) -> None: ...
-
-    async def get_document(
-        self, scope: TenantScope, document_id: str
-    ) -> DocumentMetadata | None: ...
-
-    async def delete_document(self, scope: TenantScope, document_id: str) -> bool: ...
-
     # Users (Phase 1)
     async def create_user(self, user: UserWithSecret) -> User: ...
 
@@ -43,7 +37,9 @@ class MetadataRepository(Protocol):
 
     async def get_tenant(self, tenant_id: str) -> Tenant | None: ...
 
-    async def list_tenants_for_user(self, user_id: str) -> list[Tenant]: ...
+    async def list_tenants_for_user(
+        self, user_id: str, *, limit: int = 50, offset: int = 0
+    ) -> list[Tenant]: ...
 
     async def add_tenant_membership(self, membership: TenantMembership) -> TenantMembership: ...
 
@@ -58,7 +54,9 @@ class MetadataRepository(Protocol):
 
     async def update_workspace(self, workspace: Workspace) -> Workspace: ...
 
-    async def list_workspaces_for_user(self, tenant_id: str, user_id: str) -> list[Workspace]: ...
+    async def list_workspaces_for_user(
+        self, tenant_id: str, user_id: str, *, limit: int = 50, offset: int = 0
+    ) -> list[Workspace]: ...
 
     async def add_workspace_membership(
         self, membership: WorkspaceMembership
@@ -75,14 +73,24 @@ class MetadataRepository(Protocol):
     # Audit events (Phase 1)
     async def record_audit_event(self, event: AuditEvent) -> AuditEvent: ...
 
-    async def list_audit_events(self, tenant_id: str, *, limit: int = 100) -> list[AuditEvent]: ...
+    async def list_audit_events(
+        self,
+        tenant_id: str,
+        *,
+        action: str | None = None,
+        workspace_id: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[AuditEvent]: ...
 
     # Documents (Phase 2)
     async def create_document_record(self, record: DocumentRecord) -> DocumentRecord: ...
 
     async def get_document_record(self, document_id: str) -> DocumentRecord | None: ...
 
-    async def list_document_records(self, workspace_id: str) -> list[DocumentRecord]: ...
+    async def list_document_records(
+        self, workspace_id: str, *, limit: int = 50, offset: int = 0
+    ) -> list[DocumentRecord]: ...
 
     async def update_document_record(self, record: DocumentRecord) -> DocumentRecord: ...
 
@@ -100,5 +108,31 @@ class MetadataRepository(Protocol):
     async def get_workspace_analytics(
         self, tenant_id: str, workspace_id: str
     ) -> WorkspaceAnalytics: ...
+
+    # Governance (Phase 4)
+    async def add_document_version(self, version: DocumentVersion) -> DocumentVersion: ...
+
+    async def list_document_versions(self, document_id: str) -> list[DocumentVersion]: ...
+
+    async def get_workspace_config(self, workspace_id: str) -> WorkspaceKnowledgeConfig | None: ...
+
+    async def upsert_workspace_config(
+        self, config: WorkspaceKnowledgeConfig
+    ) -> WorkspaceKnowledgeConfig: ...
+
+    async def record_usage(self, record: UsageRecord) -> UsageRecord: ...
+
+    async def get_usage_summary(self, tenant_id: str) -> UsageSummary: ...
+
+    # External storage connectors (DOC-10)
+    async def create_connector(self, connector: ExternalConnector) -> ExternalConnector: ...
+
+    async def get_connector(self, connector_id: str) -> ExternalConnector | None: ...
+
+    async def list_connectors(self, workspace_id: str) -> list[ExternalConnector]: ...
+
+    async def update_connector(self, connector: ExternalConnector) -> ExternalConnector: ...
+
+    async def delete_connector(self, connector_id: str) -> bool: ...
 
     async def aclose(self) -> None: ...

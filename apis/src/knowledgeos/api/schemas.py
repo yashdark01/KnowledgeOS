@@ -75,3 +75,38 @@ class SearchEvidenceRequest(BaseModel):
 class SubmitFeedbackRequest(BaseModel):
     rating: FeedbackRating
     comment: str = Field(default="", max_length=1000)
+
+
+class UpdateWorkspaceConfigRequest(BaseModel):
+    default_retrieval_mode: RetrievalMode = "hybrid"
+    llm_model_alias: str = Field(default="kos-chat-free", min_length=1, max_length=120)
+    embedding_model_alias: str = Field(default="kos-embed-free", min_length=1, max_length=120)
+    ocr_enabled: bool = True
+    retention_days: int = Field(default=365, ge=1, le=3650)
+
+
+class CrossWorkspaceSearchRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=2000)
+    workspace_ids: list[str] | None = None
+    mode: RetrievalMode = "hybrid"
+    limit: int = Field(default=20, ge=1, le=50)
+
+
+class BulkUploadItemResult(BaseModel):
+    filename: str
+    status: str  # "created" | "failed"
+    document_id: str | None = None
+    error: str | None = None
+
+
+class BulkUploadResponse(BaseModel):
+    total: int
+    succeeded: int
+    failed: int
+    results: list[BulkUploadItemResult]
+
+
+class CreateConnectorRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    connector_type: str = Field(pattern="^(s3_prefix|https_url)$")
+    config: dict[str, object] = Field(default_factory=dict)

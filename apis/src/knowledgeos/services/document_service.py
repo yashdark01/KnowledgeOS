@@ -16,6 +16,7 @@ from knowledgeos.domain.events import MessageEnvelope
 from knowledgeos.domain.models import (
     AuthContext,
     DocumentRecord,
+    DocumentVersion,
     TenantScope,
     UploadSession,
     Workspace,
@@ -50,6 +51,11 @@ class DocumentService:
         self._rag = rag
         self._audit = audit
 
+    async def ensure_workspace_access(
+        self, ctx: AuthContext, workspace_id: str, *, min_role: str = "reader"
+    ) -> Workspace:
+        return await self._require_ws(ctx, workspace_id, min_role=min_role)
+
     async def _require_ws(
         self, ctx: AuthContext, workspace_id: str, *, min_role: str = "reader"
     ) -> Workspace:
@@ -83,6 +89,9 @@ class DocumentService:
         doc_id = f"doc_{uuid4().hex[:16]}"
         safe_name = _safe_filename(filename)
         object_key = f"{ws.tenant_id}/{ws.workspace_id}/{doc_id}/{safe_name}"
+        upload_url = await self._storage.presign_put(
+            object_key, content_type=mime_type, expires_in=900
+        )
         return UploadSession(
             upload_id=f"upl_{uuid4().hex[:16]}",
             tenant_id=ws.tenant_id,
@@ -92,6 +101,7 @@ class DocumentService:
             mime_type=mime_type,
             size_bytes=size_bytes,
             object_key=object_key,
+            upload_url=upload_url,
         )
 
     async def register_document(
@@ -106,6 +116,8 @@ class DocumentService:
         checksum_sha256: str | None = None,
     ) -> DocumentRecord:
         ws = await self._require_ws(ctx, workspace_id, min_role="contributor")
+        if ws.status == "archived":
+            raise KnowledgeOSError("Workspace is archived; new uploads are disabled.")
         doc_id = document_id or f"doc_{uuid4().hex[:16]}"
         safe_name = _safe_filename(filename)
         raw_bytes = content.encode("utf-8")
@@ -127,6 +139,19 @@ class DocumentService:
             status="queued",
         )
         await self._repo.create_document_record(record)
+        await self._repo.add_document_version(
+            DocumentVersion(
+                version_id=f"ver_{uuid4().hex[:16]}",
+                document_id=doc_id,
+                tenant_id=ws.tenant_id,
+                workspace_id=ws.workspace_id,
+                version_number=record.version,
+                object_key=object_key,
+                checksum_sha256=digest,
+                size_bytes=len(raw_bytes),
+                status=record.status,
+            )
+        )
         await self._queue.publish(
             MessageEnvelope(
                 job_type="document.ingest",
@@ -172,9 +197,11 @@ class DocumentService:
         )
         return record
 
-    async def list_documents(self, ctx: AuthContext, workspace_id: str) -> list[DocumentRecord]:
+    async def list_documents(
+        self, ctx: AuthContext, workspace_id: str, *, limit: int = 50, offset: int = 0
+    ) -> list[DocumentRecord]:
         await self._require_ws(ctx, workspace_id, min_role="reader")
-        return await self._repo.list_document_records(workspace_id)
+        return await self._repo.list_document_records(workspace_id, limit=limit, offset=offset)
 
     async def get_document(self, ctx: AuthContext, document_id: str) -> DocumentRecord:
         doc = await self._repo.get_document_record(document_id)
@@ -226,6 +253,19 @@ class DocumentService:
             }
         )
         await self._repo.update_document_record(updated)
+        await self._repo.add_document_version(
+            DocumentVersion(
+                version_id=f"ver_{uuid4().hex[:16]}",
+                document_id=doc.document_id,
+                tenant_id=doc.tenant_id,
+                workspace_id=doc.workspace_id,
+                version_number=updated.version,
+                object_key=doc.object_key,
+                checksum_sha256=doc.checksum_sha256,
+                size_bytes=doc.size_bytes,
+                status=updated.status,
+            )
+        )
         await self._queue.publish(
             MessageEnvelope(
                 job_type="document.reprocess",

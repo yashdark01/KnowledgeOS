@@ -14,6 +14,7 @@ from knowledgeos.services.analytics_service import AnalyticsService
 from knowledgeos.services.audit_service import AuditService
 from knowledgeos.services.auth_service import AuthService
 from knowledgeos.services.document_service import DocumentService
+from knowledgeos.services.governance_service import GovernanceService
 from knowledgeos.services.query_service import QueryService
 from knowledgeos.services.tenant_service import TenantService
 from knowledgeos.services.workspace_service import WorkspaceService
@@ -76,6 +77,13 @@ def get_analytics_service(
     c: Annotated[Container, Depends(get_container)],
 ) -> AnalyticsService:
     return AnalyticsService(repo=c.repository())
+
+
+def get_governance_service(
+    c: Annotated[Container, Depends(get_container)],
+    audit: Annotated[AuditService, Depends(get_audit_service)],
+) -> GovernanceService:
+    return GovernanceService(repo=c.repository(), audit=audit)
 
 
 async def get_current_context(

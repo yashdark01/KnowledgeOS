@@ -11,11 +11,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from knowledgeos import __version__
+from knowledgeos.api.rate_limit import SlidingWindowRateLimiter
 from knowledgeos.api.routes import (
     analytics,
     audit,
     auth,
+    connectors,
     documents,
+    governance,
     health,
     queries,
     tenants,
@@ -57,6 +60,7 @@ def create_app(container: Container | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.container = app_container
+    limiter = SlidingWindowRateLimiter()
 
     app.add_middleware(
         CORSMiddleware,
@@ -72,6 +76,32 @@ def create_app(container: Container | None = None) -> FastAPI:
     ) -> Response:
         req_id = request.headers.get("X-Request-ID") or f"req_{uuid4().hex[:16]}"
         request.state.request_id = req_id
+
+        if app_container.settings.rate_limit_enabled and request.method == "POST":
+            client_ip = request.client.host if request.client else "unknown"
+            path = request.url.path
+            limit = 0
+            bucket = ""
+            if path in {"/api/v1/auth/login", "/api/v1/auth/register"}:
+                limit, bucket = 20, f"auth:{client_ip}"
+            elif path.endswith("/queries"):
+                limit, bucket = 60, f"query:{client_ip}"
+            if limit > 0:
+                allowed, retry_after = limiter.check(bucket, limit=limit)
+                if not allowed:
+                    resp = JSONResponse(
+                        status_code=429,
+                        content={
+                            "error": {
+                                "code": "RATE_LIMITED",
+                                "message": "Too many requests. Please slow down and try again.",
+                                "request_id": req_id,
+                            }
+                        },
+                        headers={"Retry-After": str(retry_after), "X-Request-ID": req_id},
+                    )
+                    return resp
+
         response = await call_next(request)
         response.headers["X-Request-ID"] = req_id
         return response
@@ -104,7 +134,9 @@ def create_app(container: Container | None = None) -> FastAPI:
     app.include_router(documents.router, prefix=prefix)
     app.include_router(queries.router, prefix=prefix)
     app.include_router(analytics.router, prefix=prefix)
+    app.include_router(governance.router, prefix=prefix)
     app.include_router(audit.router, prefix=prefix)
+    app.include_router(connectors.router, prefix=prefix)
     return app
 
 

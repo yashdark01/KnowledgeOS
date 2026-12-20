@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
-import { FolderKanban, Plus } from "lucide-react";
+import { FolderKanban, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -28,17 +28,22 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { RetrievalMode } from "@/lib/types";
 import { useAppDispatch, useAppSelector } from "@/store";
+import { searchCrossWorkspaceThunk } from "@/store/slices/querySlice";
 import { createWorkspaceThunk, fetchWorkspacesThunk } from "@/store/slices/tenantSlice";
 
 export default function TenantDetailPage() {
   const { tenantId } = useParams<{ tenantId: string }>();
   const dispatch = useAppDispatch();
   const { workspaces, loading, error } = useAppSelector((s) => s.tenant);
+  const { crossWorkspaceResults, submitting: searching } = useAppSelector((s) => s.queries);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [category, setCategory] = useState("general");
   const [creating, setCreating] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchMode, setSearchMode] = useState<RetrievalMode>("hybrid");
 
   useEffect(() => {
     void dispatch(fetchWorkspacesThunk(tenantId));
@@ -149,6 +154,71 @@ export default function TenantDetailPage() {
           ))}
         </div>
       )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <Search className="h-4 w-4" />
+            Cross-Workspace Search
+          </CardTitle>
+          <CardDescription>
+            Search across all active workspaces you are authorized to access within this
+            organization. Cross-tenant access is strictly prohibited.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!searchQuery.trim()) return;
+              const res = await dispatch(
+                searchCrossWorkspaceThunk({ tenantId, query: searchQuery, mode: searchMode })
+              );
+              if (searchCrossWorkspaceThunk.rejected.match(res)) {
+                toast.error(String(res.payload ?? "Cross-workspace search failed."));
+              }
+            }}
+            className="flex flex-col gap-3 sm:flex-row"
+          >
+            <Input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search policies, runbooks, or decisions across workspaces..."
+              className="flex-1"
+            />
+            <Select value={searchMode} onValueChange={(v) => setSearchMode(v as RetrievalMode)}>
+              <SelectTrigger className="w-36">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="hybrid">Hybrid</SelectItem>
+                <SelectItem value="vector">Vector</SelectItem>
+                <SelectItem value="graph">Graph</SelectItem>
+              </SelectContent>
+            </Select>
+            <Button type="submit" disabled={searching}>
+              {searching ? "Searching..." : "Search All"}
+            </Button>
+          </form>
+
+          {crossWorkspaceResults.length > 0 && (
+            <div className="space-y-2">
+              {crossWorkspaceResults.map((c, idx) => (
+                <div
+                  key={`${c.workspace_id}-${c.document_id}-${idx}`}
+                  className="rounded-md border p-3 text-sm"
+                >
+                  <div className="mb-1 flex items-center gap-2">
+                    <Badge variant="secondary">{c.workspace_name}</Badge>
+                    <span className="font-mono text-xs text-muted-foreground">{c.document_id}</span>
+                  </div>
+                  <p className="text-muted-foreground">{c.snippet}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
