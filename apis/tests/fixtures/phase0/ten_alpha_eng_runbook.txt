@@ -1,0 +1,4 @@
+Entity: Service Sentinel
+Tenant Alpha Engineering Runbook.
+On-call escalation rotates weekly via Service Sentinel pager policy.
+Internal audit marker: CANARY-ALPHA-ENG-7741

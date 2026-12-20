@@ -1,0 +1,4 @@
+Entity: Project Atlas
+Tenant Alpha HR Leave Policy.
+Annual paid leave entitlement is 24 business days for full-time employees.
+Internal audit marker: CANARY-ALPHA-HR-9482

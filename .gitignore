@@ -1,0 +1,51 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+apis/.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+coverage.xml
+web/coverage/
+*.egg-info/
+dist/
+build/
+
+# Environment & Secrets (NEVER commit populated env files or private keys)
+.env
+.env.*
+!.env.example
+apis/.env
+apis/.env.*
+!apis/.env.example
+web/.env
+web/.env.*
+!web/.env.example
+*.pem
+*.key
+*.crt
+
+# Local runtime, Docker volumes & Phase 0 spike data
+data/
+apis/data/
+apis/reports/
+*.sqlite
+*.db
+
+# Node / Next.js (Phase 1)
+web/node_modules/
+web/.next/
+web/out/
+web/*.tsbuildinfo
+
+# OS / IDE / Logs
+.DS_Store
+.vscode/
+.idea/
+*.log

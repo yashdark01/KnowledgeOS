@@ -1,0 +1,141 @@
+# LiteLLM Gateway configuration for KnowledgeOS
+# Centralizes multi-provider routing, auto-fallback, retries, rate limiting,
+# Redis caching, and observability across free-tier/OSS and paid enterprise providers.
+# Secrets are injected strictly via environment variables (os.environ/...).
+
+model_list:
+  # --- Free-Tier & Local Open-Source Chat Models (active dev / MVP) ---
+  - model_name: kos-chat-free
+    litellm_params:
+      model: groq/llama-3.3-70b-versatile
+      api_key: os.environ/GROQ_API_KEY
+      rpm: 30
+
+  - model_name: kos-chat-gemini
+    litellm_params:
+      model: gemini/gemini-2.0-flash
+      api_key: os.environ/GEMINI_API_KEY
+      rpm: 15
+
+  - model_name: kos-chat-openrouter
+    litellm_params:
+      model: openrouter/meta-llama/llama-3.3-70b-instruct:free
+      api_key: os.environ/OPENROUTER_API_KEY
+
+  - model_name: kos-chat-local
+    litellm_params:
+      model: ollama/llama3.1:8b
+      api_base: http://ollama:11434
+
+  # --- Additional Multi-Provider Chat Models ---
+  - model_name: kos-chat-mistral
+    litellm_params:
+      model: mistral/mistral-small-latest
+      api_key: os.environ/MISTRAL_API_KEY
+
+  - model_name: kos-chat-deepseek
+    litellm_params:
+      model: deepseek/deepseek-chat
+      api_key: os.environ/DEEPSEEK_API_KEY
+
+  - model_name: kos-chat-together
+    litellm_params:
+      model: together_ai/meta-llama/Llama-3.3-70B-Instruct-Turbo
+      api_key: os.environ/TOGETHERAI_API_KEY
+
+  - model_name: kos-chat-cohere
+    litellm_params:
+      model: cohere_chat/command-r-plus
+      api_key: os.environ/COHERE_API_KEY
+
+  # --- Enterprise Production Chat Models ---
+  - model_name: kos-chat-openai
+    litellm_params:
+      model: openai/gpt-4o-mini
+      api_key: os.environ/OPENAI_API_KEY
+      rpm: 120
+      tpm: 120000
+
+  - model_name: kos-chat-azure
+    litellm_params:
+      model: azure/gpt-4o-mini
+      api_base: os.environ/AZURE_OPENAI_ENDPOINT
+      api_key: os.environ/AZURE_OPENAI_API_KEY
+      api_version: os.environ/AZURE_OPENAI_API_VERSION
+      rpm: 120
+      tpm: 120000
+
+  - model_name: kos-chat-anthropic
+    litellm_params:
+      model: anthropic/claude-3-5-sonnet-20241022
+      api_key: os.environ/ANTHROPIC_API_KEY
+      rpm: 60
+
+  - model_name: kos-chat-bedrock
+    litellm_params:
+      model: bedrock/anthropic.claude-3-5-sonnet-20241022-v2:0
+      aws_region_name: os.environ/AWS_REGION
+
+  # --- Embedding Models (note: Groq does not host embeddings) ---
+  # Keep each embedding alias at a fixed dimension so Qdrant collections never mismatch.
+  - model_name: kos-embed-free
+    litellm_params:
+      model: gemini/text-embedding-004  # 768 dims (default for LightRAG & Qdrant)
+      api_key: os.environ/GEMINI_API_KEY
+
+  - model_name: kos-embed-mistral
+    litellm_params:
+      model: mistral/mistral-embed  # 1024 dims (use separate collection if selected)
+      api_key: os.environ/MISTRAL_API_KEY
+
+  - model_name: kos-embed-local
+    litellm_params:
+      model: ollama/nomic-embed-text
+      api_base: http://ollama:11434
+
+  - model_name: kos-embed-openai
+    litellm_params:
+      model: openai/text-embedding-3-small
+      api_key: os.environ/OPENAI_API_KEY
+
+  - model_name: kos-embed-cohere
+    litellm_params:
+      model: cohere/embed-english-v3.0
+      api_key: os.environ/COHERE_API_KEY
+
+  - model_name: kos-embed-bedrock
+    litellm_params:
+      model: bedrock/amazon.titan-embed-text-v2:0
+      aws_region_name: os.environ/AWS_REGION
+
+router_settings:
+  routing_strategy: simple-shuffle
+  num_retries: 2
+  retry_after: 2
+  timeout: 60
+  fallbacks:
+    # Active free-tier chain (all 4 keys verified): Groq -> Gemini -> Mistral -> OpenRouter -> Ollama
+    - kos-chat-free: ["kos-chat-gemini", "kos-chat-mistral", "kos-chat-openrouter", "kos-chat-local"]
+    # Enterprise chain: OpenAI -> Azure OpenAI -> Anthropic -> Bedrock -> Free
+    - kos-chat-openai: ["kos-chat-azure", "kos-chat-anthropic", "kos-chat-bedrock", "kos-chat-free"]
+    # Embeddings chain (same 768d space): Gemini -> Local Ollama
+    - kos-embed-free: ["kos-embed-local"]
+    # Enterprise embeddings: OpenAI -> Bedrock -> Cohere -> Gemini
+    - kos-embed-openai: ["kos-embed-bedrock", "kos-embed-cohere", "kos-embed-free"]
+
+litellm_settings:
+  drop_params: true
+  request_timeout: 60
+  cache: true
+  cache_params:
+    type: redis
+    host: os.environ/REDIS_HOST
+    port: os.environ/REDIS_PORT
+    ttl: 3600
+  # Observability callbacks (enable e.g. ["prometheus", "otel"] in staging/prod)
+  success_callback: []
+  failure_callback: []
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  store_model_in_db: false

@@ -1,0 +1,37 @@
+# Git & CI
+.git
+.gitignore
+.github
+docs/
+README.md
+Makefile
+
+# Secrets & environment files (NEVER bake into image)
+.env
+.env.*
+**/.env
+**/.env.*
+*.pem
+*.key
+
+# Local runtime & caches
+data/
+**/data/
+**/reports/
+**/.venv/
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
+**/node_modules/
+**/.next/
+**/out/
+
+# Local databases & OS/IDE files
+*.sqlite
+*.db
+*.log
+.DS_Store
+.vscode/
+.idea/

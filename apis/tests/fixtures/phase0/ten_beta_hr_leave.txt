@@ -1,0 +1,4 @@
+Entity: Project Atlas
+Tenant Beta HR Leave Policy.
+Annual paid leave entitlement for Tenant Beta is 18 business days.
+Internal audit marker: CANARY-BETA-HR-5519
